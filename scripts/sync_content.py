@@ -85,21 +85,31 @@ def sync_daily_digest():
             with open(json_file, 'r', encoding='utf-8') as f:
                 digest_data = json.load(f)
 
+            def _clean(text):
+                """标签安全清洗：去掉引号/反斜杠/花括号等 YAML 与展示都不友好的字符。"""
+                return ''.join(ch for ch in str(text) if ch not in '{}[]\'"\\').strip()
+
             # 提取核心洞察作为标签
             if 'core_insights' in digest_data:
                 for item in digest_data['core_insights'][:3]:
-                    text = item.get('insight', str(item)) if isinstance(item, dict) else str(item)
-                    tags.append(f"洞察: {text[:20]}")
+                    if isinstance(item, dict):
+                        # 只取文本字段；取不到就跳过，绝不把 dict repr 塞进 tags
+                        text = item.get('insight') or item.get('洞察') or item.get('text') or ''
+                    else:
+                        text = str(item)
+                    text = _clean(text)
+                    if text:
+                        tags.append(f"洞察: {text[:20]}")
 
             # 提取分类
             if 'categories' in digest_data:
                 def _cat_to_str(cat):
                     if isinstance(cat, dict):
-                        # 优先 name，其次 id，最后转字符串
-                        return cat.get('name') or cat.get('id') or str(cat)
+                        # 优先 name，其次 id；都没有则丢弃（不 str(dict)）
+                        return cat.get('name') or cat.get('id') or ''
                     return str(cat)
 
-                categories.extend([_cat_to_str(c) for c in digest_data['categories']])
+                categories.extend([_clean(_cat_to_str(c)) for c in digest_data['categories'] if _clean(_cat_to_str(c))])
 
         # 生成 Hugo front matter
         front_matter = f"""---
